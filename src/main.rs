@@ -228,7 +228,7 @@ fn main() {
 
         println!("[-] Checking Modified {:?}", proj_dir);
         let mut cmd = Command::new("cargo");
-        cmd.args(["check"]).current_dir(&proj_dir);
+        cmd.args([args.cmd.to_string()]).current_dir(&proj_dir);
         if !run(&args, &mut cmd).unwrap() && !args.no_exit_on_error {
             break;
         }
