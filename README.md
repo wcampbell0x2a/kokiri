@@ -17,8 +17,6 @@ rev = "master"
 url = "https://github.com/wcampbell0x2a/backhand.git"
 # Required
 name = "backhand"
-# Optional
-package = "backhand"
 # Optional (master if omitted)
 rev = "master"
 # Optional cmd to take before test cmd
@@ -29,6 +27,10 @@ before_action = "cargo build --bins"
 ```
 $ ./kokiri instructions.toml
 ```
+
+kokiri runs the command on the unchanged project, and then again with the tested crate.
+For the second run, it changes the source of the crate in every `Cargo.toml` of the
+project. It cannot change the version that a crates.io dependency uses.
 
 ## Usage
 ```

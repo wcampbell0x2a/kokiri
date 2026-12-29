@@ -1,7 +1,6 @@
 use serde::Deserialize;
 use std::{
     env::temp_dir,
-    fmt,
     fs::{self, create_dir},
     ops::ControlFlow,
     path::PathBuf,
@@ -12,12 +11,14 @@ use tempfile::{tempdir, tempdir_in, TempDir};
 use clap::{Args, Parser, ValueEnum};
 
 mod github;
+mod manifest;
+
+use manifest::use_local_crate;
 
 #[derive(Clone, Debug, Deserialize)]
 struct Instruction {
     url: String,
     name: String,
-    package: Option<String>,
     rev: Option<String>,
     before_action: Option<String>,
 }
@@ -41,11 +42,12 @@ enum Cmd {
     Test,
 }
 
-impl fmt::Display for Cmd {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+impl Cmd {
+    fn cargo_args(&self) -> &'static [&'static str] {
         match self {
-            Cmd::Check => write!(f, "check"),
-            Cmd::Test => write!(f, "test"),
+            Cmd::Check => &["check"],
+            // Run every test binary, so that one failure does not hide others.
+            Cmd::Test => &["test", "--no-fail-fast"],
         }
     }
 }
@@ -137,7 +139,6 @@ fn main() {
                 config.instructions.push(Instruction {
                     url: format!("https://github.com/{}", g.name),
                     name: g.repo_name,
-                    package: None,
                     rev: None,
                     before_action: None,
                 })
@@ -163,7 +164,6 @@ fn main() {
     for Instruction {
         url,
         name,
-        package,
         rev,
         before_action,
     } in config.instructions
@@ -193,7 +193,7 @@ fn main() {
 
         println!("[-] Evaluating {:?}", proj_dir);
         let mut cmd = Command::new("cargo");
-        cmd.args([args.cmd.to_string()]).current_dir(&proj_dir);
+        cmd.args(args.cmd.cargo_args()).current_dir(&proj_dir);
         if !run(&args, &mut cmd).unwrap() && !args.no_exit_on_error {
             break;
         }
@@ -207,20 +207,9 @@ fn main() {
             test_path,
         );
 
-        let mut cargo_add_args = vec![
-            "add".to_string(),
-            test.clone().name,
-            "--path".to_string(),
-            test_path.to_string(),
-        ];
-        if let Some(package) = package {
-            println!("[-] with package: {}", package);
-            cargo_add_args.append(&mut vec!["-p".to_string(), package.to_string()]);
-        }
-        let mut cmd = Command::new("cargo");
-        cmd.args(cargo_add_args).current_dir(&proj_dir);
-        if !run(&args, &mut cmd).unwrap() && !args.no_exit_on_error {
-            break;
+        if use_local_crate(&tmp_dir, &test.name, test_path).unwrap() == 0 {
+            println!("[-] Skipped, because no manifest depends on {}", test.name);
+            continue;
         }
         if let Some(before_action) = &before_action {
             run_extra_cmd(&args, &before_action, &proj_dir);
@@ -228,7 +217,7 @@ fn main() {
 
         println!("[-] Checking Modified {:?}", proj_dir);
         let mut cmd = Command::new("cargo");
-        cmd.args([args.cmd.to_string()]).current_dir(&proj_dir);
+        cmd.args(args.cmd.cargo_args()).current_dir(&proj_dir);
         if !run(&args, &mut cmd).unwrap() && !args.no_exit_on_error {
             break;
         }
